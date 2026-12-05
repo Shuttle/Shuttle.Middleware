@@ -1,0 +1,26 @@
+<Project>
+
+  <!--
+    Shared build settings for every project in the Shuttle.Middleware mono-repo.
+    Project files only declare what is specific to them (Description, Version, PackageTags, references).
+    Versioning is lock-step (see packager.json).
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Authors>Eben Roux</Authors>
+    <Company>Shuttle</Company>
+    <Copyright>Copyright (c) 2026, Eben Roux</Copyright>
+    <PackageIcon>logo.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/Shuttle/Shuttle.Middleware</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Shuttle/Shuttle.Middleware.git</RepositoryUrl>
+  </PropertyGroup>
+
+</Project>
