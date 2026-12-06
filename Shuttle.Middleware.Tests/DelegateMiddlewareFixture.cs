@@ -185,6 +185,85 @@ public class DelegateMiddlewareFixture
     }
 
     [Test]
+    public async Task Should_end_the_chain_with_terminal_delegate_middleware_async()
+    {
+        await using var serviceProvider = GetServiceProvider(definition => definition
+            .Use(async (context, next, cancellationToken) =>
+            {
+                var trace = context.ServiceProvider.GetRequiredService<ITrace>();
+
+                trace.Entries.Add("before");
+
+                await next(cancellationToken);
+
+                trace.Entries.Add("after");
+            })
+            .Add<ICheckWeatherMiddleware>()
+            .Run<IPayloadState>((context, _) =>
+            {
+                context.ServiceProvider.GetRequiredService<ITrace>().Entries.Add("terminal");
+
+                context.State.PayloadDeployed = true;
+
+                return Task.CompletedTask;
+            }));
+
+        var (result, state, trace) = await InvokeAsync(serviceProvider, new());
+
+        Assert.That(result, Is.True);
+        Assert.That(state.PayloadDeployed, Is.True);
+        Assert.That(trace.Entries, Is.EqualTo(new[] { "before", "check-weather", "terminal", "after" }));
+    }
+
+    [Test]
+    public async Task Should_continue_the_outer_chain_after_a_nested_terminal_delegate_middleware_async()
+    {
+        var services = new ServiceCollection();
+
+        services.AddSingleton<ITrace, Trace>();
+
+        services.AddMiddleware()
+            .AddMiddlewareFrom(typeof(DelegateMiddlewareFixture).Assembly)
+            .AddMiddleware<PreLaunchMiddleware>(definition => definition
+                .Add<ICheckWeatherMiddleware>()
+                .Run((context, _) =>
+                {
+                    context.ServiceProvider.GetRequiredService<ITrace>().Entries.Add("pre-launch-complete");
+
+                    return Task.CompletedTask;
+                }))
+            .AddMiddleware<AscentMiddleware>(definition => definition
+                .Add<ILoadFuelMiddleware>()
+                .Add<IIgniteMiddleware>())
+            .AddMiddleware<OrbitMiddleware>(definition => definition
+                .Add<IDeployPayloadMiddleware>())
+            .AddMiddleware<MissionMiddleware>(definition => definition
+                .Add<IPreLaunchMiddleware>()
+                .Add<IAscentMiddleware>()
+                .Add<IOrbitMiddleware>());
+
+        await using var serviceProvider = services.BuildServiceProvider();
+        using var scope = serviceProvider.CreateScope();
+
+        var result = await scope.ServiceProvider.GetRequiredService<IMissionMiddleware>().InvokeAsync(new());
+
+        Assert.That(result, Is.True);
+        Assert.That(serviceProvider.GetRequiredService<ITrace>().Entries, Is.EqualTo(new[] { "check-weather", "pre-launch-complete", "load-fuel", "ignite", "deploy-payload" }));
+    }
+
+    [Test]
+    public void Should_fail_validation_when_terminal_delegate_middleware_is_not_last()
+    {
+        using var serviceProvider = GetServiceProvider(definition => definition
+                .Run((_, _) => Task.CompletedTask),
+            builder => builder.ConfigureMiddleware<LaunchMiddleware>(definition => definition.Add<ICheckWeatherMiddleware>()));
+
+        var exception = Assert.Throws<OptionsValidationException>(() => serviceProvider.GetRequiredService<IStartupValidator>().Validate());
+
+        Assert.That(exception!.Failures.Single(), Does.Contain(typeof(TerminalDelegateMiddleware<object>).FullName!));
+    }
+
+    [Test]
     public void Should_fail_validation_of_delegate_middleware_with_an_incompatible_state()
     {
         using var serviceProvider = GetServiceProvider(definition => definition

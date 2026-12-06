@@ -137,6 +137,10 @@
     <value>Middleware '{0}' in the definition of '{1}' could not be resolved from the service provider; ensure that it has been registered.</value>
     <comment>0 = middleware type name, 1 = composite middleware type name</comment>
   </data>
+  <data name="MiddlewareTerminalNotLastException" xml:space="preserve">
+    <value>Terminal middleware '{0}' in the definition of '{1}' is followed by other middleware; a terminal middleware has to be the last middleware.</value>
+    <comment>0 = middleware type name, 1 = composite middleware type name</comment>
+  </data>
   <data name="MiddlewareTypeException" xml:space="preserve">
     <value>Middleware '{0}' in the definition of '{1}' does not implement 'IMiddleware&lt;{2}&gt;' (directly or through a variant interface).</value>
     <comment>0 = middleware type name, 1 = composite middleware type name, 2 = state type name</comment>

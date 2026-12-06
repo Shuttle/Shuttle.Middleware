@@ -107,6 +107,15 @@ namespace Shuttle.Middleware {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Terminal middleware &apos;{0}&apos; in the definition of &apos;{1}&apos; is followed by other middleware; a terminal middleware has to be the last middleware..
+        /// </summary>
+        public static string MiddlewareTerminalNotLastException {
+            get {
+                return ResourceManager.GetString("MiddlewareTerminalNotLastException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Middleware &apos;{0}&apos; in the definition of &apos;{1}&apos; does not implement &apos;IMiddleware&lt;{2}&gt;&apos; (directly or through a variant interface)..
         /// </summary>
         public static string MiddlewareTypeException {

@@ -7,7 +7,8 @@ namespace Shuttle.Middleware;
 /// <summary>
 ///     Validates a middleware definition: the `AddMiddleware` / `ConfigureMiddleware` actions applied without errors, the
 ///     composite middleware derives from `Middleware&lt;TState&gt;`, there is at least one middleware, each middleware accepts the
-///     composite middleware's state, and each middleware type has been registered (delegate middleware need no registration).  All errors of a definition are reported together.
+///     composite middleware's state, each middleware type has been registered (delegate middleware need no registration) and
+///     a terminal middleware is the last middleware.  All errors of a definition are reported together.
 /// </summary>
 /// <remarks>
 ///     Validation runs whenever a definition is first created.  `AddMiddleware` and `ConfigureMiddleware` also register
@@ -46,9 +47,15 @@ public class MiddlewareDefinitionValidator(IServiceProvider serviceProvider) : I
         var middlewareType = stateType == null ? null : MiddlewareGenericType.MakeGenericType(stateType);
         var serviceProviderIsService = serviceProvider.GetService<IServiceProviderIsService>();
 
-        foreach (var descriptor in options.Middleware)
+        for (var index = 0; index < options.Middleware.Count; index++)
         {
+            var descriptor = options.Middleware[index];
             var type = descriptor.MiddlewareType;
+
+            if (descriptor.IsTerminal && index < options.Middleware.Count - 1)
+            {
+                failures.Add(string.Format(Resources.MiddlewareTerminalNotLastException, type.FullName, compositeType.FullName));
+            }
 
             if (middlewareType != null && !middlewareType.IsAssignableFrom(type))
             {

@@ -150,7 +150,7 @@ public class Middleware<TState>(IServiceProvider serviceProvider) : IMiddleware<
                     return InvokeAsync(index + 1, nextCancellationToken);
                 }, cancellationToken).ConfigureAwait(false);
 
-                if (!nextInvoked && !context.Aborted)
+                if (!nextInvoked && !context.Aborted && !descriptor.IsTerminal)
                 {
                     throw new InvalidOperationException(string.Format(Resources.MiddlewareNextNotInvokedException, middlewareType.FullName, compositeType.FullName));
                 }

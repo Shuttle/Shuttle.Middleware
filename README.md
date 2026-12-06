@@ -121,6 +121,7 @@ Supported modifications on a `MiddlewareDefinition`:
 | `Use(delegate)` / `Use<TState>(delegate)` | Appends a [delegate middleware](#delegate-middleware). |
 | `InsertBefore<TAnchor>(delegate)` / `InsertBefore<TAnchor, TState>(delegate)` | Inserts a delegate middleware immediately before the anchor. |
 | `InsertAfter<TAnchor>(delegate)` / `InsertAfter<TAnchor, TState>(delegate)` | Inserts a delegate middleware immediately after the anchor. |
+| `Run(delegate)` / `Run<TState>(delegate)` | Appends a [terminal delegate middleware](#terminal-delegate-middleware), which has to be the last middleware. |
 
 Rules:
 
@@ -165,7 +166,30 @@ services.ConfigureMiddleware<LaunchMiddleware>(definition => definition
 - A delegate middleware is **not an anchor**: it cannot be referred to by `InsertBefore`, `InsertAfter`, `Replace`, `Remove` or `Contains`, and it may be added any number of times. Functionality that other packages should be able to position themselves around belongs in a middleware type.
 - The same delegate instance is invoked for every invocation, so it should not capture per-invocation data.
 
-`MiddlewareDefinition.Middleware` lists the definition's `MiddlewareDescriptor` entries: a `MiddlewareType` resolved from the service provider (`IsAnchor`), or a middleware `Instance` such as a `DelegateMiddleware<TState>`.
+### Terminal delegate middleware
+
+As with ASP.NET Core's `app.Run(async context => ...)`, `Run` appends a delegate that ends the chain. It receives no `next`:
+
+```c#
+services.AddMiddleware()
+    .AddMiddlewareFrom(typeof(LaunchMiddleware).Assembly)
+    .AddMiddleware<LaunchMiddleware>(definition => definition
+        .Add<ICheckWeatherMiddleware>()
+        .Add<ILoadFuelMiddleware>()
+        .Add<IIgniteMiddleware>()
+        .Run<IPayloadState>((context, cancellationToken) =>
+        {
+            context.State.PayloadDeployed = true;
+
+            return Task.CompletedTask;
+        }));
+```
+
+- A terminal middleware has to be the **last** middleware of its definition. ASP.NET Core silently ignores middleware that are added after `app.Run`. Here, a middleware that follows a terminal middleware, for example one appended by a later `ConfigureMiddleware`, fails [validation](#validation).
+- Ending the chain is not aborting: `InvokeAsync` returns `true`. A terminal middleware inside a nested composite middleware ends only that composite middleware's chain, and the outer chain continues. Call `context.Abort()` to stop the invocation.
+- Like `Use`, `Run(delegate)` receives an `IMiddlewareContext<object>` and `Run<TState>(delegate)` receives the given state. In middleware events, the `MiddlewareType` is `TerminalDelegateMiddleware<TState>`.
+
+`MiddlewareDefinition.Middleware` lists the definition's `MiddlewareDescriptor` entries: a `MiddlewareType` resolved from the service provider (`IsAnchor`), or a middleware `Instance` such as a `DelegateMiddleware<TState>`; `IsTerminal` marks a terminal middleware.
 
 ## Validation
 
@@ -175,7 +199,8 @@ Every middleware definition is validated (`MiddlewareDefinitionValidator`, an `I
 - the type derives from `Middleware<TState>`;
 - the definition contains at least one middleware (a `ConfigureMiddleware` for a composite middleware that was never added is reported here);
 - each middleware implements `IMiddleware<TState>` for the composite middleware's state, directly or through variance;
-- each middleware type has been registered (when the container provides `IServiceProviderIsService`, as the default container does); delegate middleware need no registration.
+- each middleware type has been registered (when the container provides `IServiceProviderIsService`, as the default container does); delegate middleware need no registration;
+- a terminal middleware (`Run`) is the last middleware of the definition.
 
 All the errors of a definition are reported together in one `OptionsValidationException`, whose `OptionsName` is the composite middleware type's full name.
 

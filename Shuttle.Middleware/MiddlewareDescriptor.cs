@@ -9,10 +9,11 @@ namespace Shuttle.Middleware;
 /// </summary>
 public sealed class MiddlewareDescriptor
 {
-    private MiddlewareDescriptor(Type middlewareType, object? instance)
+    private MiddlewareDescriptor(Type middlewareType, object? instance, bool terminal)
     {
         MiddlewareType = Guard.AgainstNull(middlewareType);
         Instance = instance;
+        IsTerminal = terminal;
     }
 
     /// <summary>
@@ -31,14 +32,25 @@ public sealed class MiddlewareDescriptor
     /// </summary>
     public bool IsAnchor => Instance == null;
 
+    /// <summary>
+    ///     A terminal middleware (see `MiddlewareDefinition.Run`) does not call `next`: it ends the chain and has to be the
+    ///     last middleware of its definition.
+    /// </summary>
+    public bool IsTerminal { get; }
+
     public static MiddlewareDescriptor ForType(Type middlewareType)
     {
-        return new(middlewareType, null);
+        return new(middlewareType, null, false);
     }
 
     public static MiddlewareDescriptor ForInstance(object instance)
     {
-        return new(Guard.AgainstNull(instance).GetType(), instance);
+        return new(Guard.AgainstNull(instance).GetType(), instance, false);
+    }
+
+    public static MiddlewareDescriptor ForTerminalInstance(object instance)
+    {
+        return new(Guard.AgainstNull(instance).GetType(), instance, true);
     }
 
     public override string ToString()

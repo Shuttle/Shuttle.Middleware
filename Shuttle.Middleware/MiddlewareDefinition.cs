@@ -11,7 +11,9 @@ namespace Shuttle.Middleware;
 ///     <para>
 ///         Middleware may also be defined in-line as delegates (`Use`, or `InsertBefore` / `InsertAfter` with a delegate),
 ///         in the same way as ASP.NET Core's `app.Use(async (context, next) => ...)`.  A delegate middleware is not an
-///         anchor: it cannot be referred to by other definition actions, and it may be added any number of times.
+///         anchor: it cannot be referred to by other definition actions, and it may be added any number of times.  A
+///         terminal delegate (`Run`), like ASP.NET Core's `app.Run(async context => ...)`, has no `next` and has to be the
+///         last middleware of the definition.
 ///     </para>
 ///     <para>
 ///         Definitions are named options keyed by the composite middleware type.  The base definition (`AddMiddleware`) is
@@ -86,6 +88,27 @@ public class MiddlewareDefinition
     public MiddlewareDefinition Use<TState>(Func<IMiddlewareContext<TState>, MiddlewareDelegate, CancellationToken, Task> middleware) where TState : class
     {
         _middleware.Add(CreateDescriptor(middleware));
+
+        return this;
+    }
+
+    /// <summary>
+    ///     Appends a terminal middleware delegate that works against any state, defined in-line.  It has no `next`, so it has
+    ///     to be the last middleware of the definition.
+    /// </summary>
+    public MiddlewareDefinition Run(Func<IMiddlewareContext<object>, CancellationToken, Task> middleware)
+    {
+        return Run<object>(middleware);
+    }
+
+    /// <summary>
+    ///     Appends a terminal middleware delegate, defined in-line, that requires the given state (or a capability interface
+    ///     that the composite middleware's state implements).  It has no `next`, so it has to be the last middleware of the
+    ///     definition.
+    /// </summary>
+    public MiddlewareDefinition Run<TState>(Func<IMiddlewareContext<TState>, CancellationToken, Task> middleware) where TState : class
+    {
+        _middleware.Add(MiddlewareDescriptor.ForTerminalInstance(new TerminalDelegateMiddleware<TState>(Guard.AgainstNull(middleware))));
 
         return this;
     }
