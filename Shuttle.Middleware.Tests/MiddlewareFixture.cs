@@ -123,6 +123,33 @@ public class MiddlewareFixture
     }
 
     [Test]
+    public async Task Should_flow_async_local_values_to_downstream_middleware_only_async()
+    {
+        await using var serviceProvider = GetServiceProvider(builder => builder
+            .ConfigureMiddleware<LaunchMiddleware>(definition => definition
+                .InsertBefore<ICheckWeatherMiddleware, IAmbientContextMiddleware>()
+                .InsertAfter<IIgniteMiddleware, IAmbientProbeMiddleware>()));
+
+        var (result, _, trace) = await InvokeAsync(serviceProvider, new());
+
+        Assert.That(result, Is.True);
+        Assert.That(AmbientContext.Current, Is.Null);
+        Assert.That(trace.Entries, Is.EqualTo(new[] { "check-weather", "load-fuel", "ignite", "ambient-seen:outer", "deploy-payload", "ambient-after-next:outer" }));
+    }
+
+    [Test]
+    public async Task Should_not_have_an_async_local_value_without_the_ambient_context_middleware_async()
+    {
+        await using var serviceProvider = GetServiceProvider(builder => builder
+            .ConfigureMiddleware<LaunchMiddleware>(definition => definition.Add<IAmbientProbeMiddleware>()));
+
+        var (_, _, trace) = await InvokeAsync(serviceProvider, new());
+
+        Assert.That(AmbientContext.Current, Is.Null);
+        Assert.That(trace.Entries, Does.Contain("ambient-seen:(null)"));
+    }
+
+    [Test]
     public async Task Should_abort_and_skip_remaining_middleware_async()
     {
         var aborted = 0;

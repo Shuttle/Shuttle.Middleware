@@ -106,6 +106,35 @@ public class NestedMiddlewareFixture
     }
 
     [Test]
+    public async Task Should_scope_async_local_values_established_in_a_nested_composite_middleware_to_that_middleware_async()
+    {
+        await using var serviceProvider = GetServiceProvider(builder => builder
+            .ConfigureMiddleware<PreLaunchMiddleware>(definition => definition.InsertBefore<ICheckWeatherMiddleware, IAmbientContextMiddleware>())
+            .ConfigureMiddleware<AscentMiddleware>(definition => definition.InsertBefore<IIgniteMiddleware, IAmbientProbeMiddleware>()));
+
+        var (result, _, trace) = await InvokeAsync(serviceProvider, new());
+
+        Assert.That(result, Is.True);
+        Assert.That(AmbientContext.Current, Is.Null);
+        Assert.That(trace.Entries, Is.EqualTo(new[] { "check-weather", "load-fuel", "ambient-after-next:outer", "ambient-seen:(null)", "ignite", "deploy-payload" }));
+    }
+
+    [Test]
+    public async Task Should_flow_async_local_values_from_the_outer_definition_into_nested_composite_middleware_async()
+    {
+        await using var serviceProvider = GetServiceProvider(builder => builder
+            .ConfigureMiddleware<MissionMiddleware>(definition => definition.InsertBefore<IPreLaunchMiddleware, IAmbientContextMiddleware>())
+            .ConfigureMiddleware<AscentMiddleware>(definition => definition.InsertBefore<IIgniteMiddleware, IAmbientProbeMiddleware>()));
+
+        var (result, _, trace) = await InvokeAsync(serviceProvider, new());
+
+        Assert.That(result, Is.True);
+        Assert.That(AmbientContext.Current, Is.Null);
+        // the value set by the probe inside the nested composite middleware does not flow back to the outer middleware
+        Assert.That(trace.Entries, Is.EqualTo(new[] { "check-weather", "load-fuel", "ambient-seen:outer", "ignite", "deploy-payload", "ambient-after-next:outer" }));
+    }
+
+    [Test]
     public async Task Should_stop_the_outer_invocation_when_a_nested_middleware_aborts_async()
     {
         var aborted = 0;
