@@ -6,16 +6,16 @@ namespace Shuttle.Middleware;
 
 public class MiddlewareDefinitionProvider(IOptionsMonitor<MiddlewareDefinition> middlewareDefinitions) : IMiddlewareDefinitionProvider
 {
-    private readonly ConcurrentDictionary<Type, IReadOnlyList<Type>> _middleware = new();
+    private readonly ConcurrentDictionary<Type, IReadOnlyList<MiddlewareDescriptor>> _middleware = new();
 
-    public IReadOnlyList<Type> GetMiddleware(Type compositeType)
+    public IReadOnlyList<MiddlewareDescriptor> GetMiddleware(Type compositeType)
     {
         Guard.AgainstNull(compositeType);
 
         return _middleware.GetOrAdd(compositeType, Build);
     }
 
-    private IReadOnlyList<Type> Build(Type compositeType)
+    private IReadOnlyList<MiddlewareDescriptor> Build(Type compositeType)
     {
         // The definition has been validated (`MiddlewareDefinitionValidator`) when it was created; a composite middleware that was
         // neither added nor configured has no definition (and therefore nothing that was validated).

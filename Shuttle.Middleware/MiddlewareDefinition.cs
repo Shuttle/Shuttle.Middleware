@@ -3,19 +3,26 @@ using Shuttle.Contract;
 namespace Shuttle.Middleware;
 
 /// <summary>
-///     The ordered list of middleware types of a composite middleware.  Each middleware type is also the anchor used to insert other
+///     The ordered list of middleware of a composite middleware.  Each middleware type is also the anchor used to insert other
 ///     middleware relative to it, so a middleware type may only appear once per definition.  A class that should take part
 ///     at more than one point is registered under a separate interface for each point.
 /// </summary>
 /// <remarks>
-///     Definitions are named options keyed by the composite middleware type.  The base definition (`AddMiddleware`) is applied using
-///     `Configure` and all modifications (`ConfigureMiddleware`) using `PostConfigure`, so modifications always see the
-///     base definition, regardless of registration order.  Modifications are applied in registration order.
+///     <para>
+///         Middleware may also be defined in-line as delegates (`Use`, or `InsertBefore` / `InsertAfter` with a delegate),
+///         in the same way as ASP.NET Core's `app.Use(async (context, next) => ...)`.  A delegate middleware is not an
+///         anchor: it cannot be referred to by other definition actions, and it may be added any number of times.
+///     </para>
+///     <para>
+///         Definitions are named options keyed by the composite middleware type.  The base definition (`AddMiddleware`) is
+///         applied using `Configure` and all modifications (`ConfigureMiddleware`) using `PostConfigure`, so modifications
+///         always see the base definition, regardless of registration order.  Modifications are applied in registration order.
+///     </para>
 /// </remarks>
 public class MiddlewareDefinition
 {
     private readonly List<string> _failures = [];
-    private readonly List<Type> _middleware = [];
+    private readonly List<MiddlewareDescriptor> _middleware = [];
 
     public string MiddlewareName { get; private set; } = string.Empty;
 
@@ -25,7 +32,7 @@ public class MiddlewareDefinition
     /// </summary>
     public Type? MiddlewareType { get; private set; }
 
-    public IReadOnlyList<Type> Middleware => _middleware.AsReadOnly();
+    public IReadOnlyList<MiddlewareDescriptor> Middleware => _middleware.AsReadOnly();
 
     /// <summary>
     ///     The errors raised by the `AddMiddleware` / `ConfigureMiddleware` actions, e.g. a missing anchor.  These are
@@ -45,7 +52,9 @@ public class MiddlewareDefinition
 
     public bool Contains(Type middlewareType)
     {
-        return _middleware.Contains(Guard.AgainstNull(middlewareType));
+        Guard.AgainstNull(middlewareType);
+
+        return _middleware.Any(item => item.IsAnchor && item.MiddlewareType == middlewareType);
     }
 
     public MiddlewareDefinition Add<TMiddleware>() where TMiddleware : class
@@ -57,7 +66,26 @@ public class MiddlewareDefinition
     {
         GuardAgainstAdded(middlewareType);
 
-        _middleware.Add(middlewareType);
+        _middleware.Add(MiddlewareDescriptor.ForType(middlewareType));
+
+        return this;
+    }
+
+    /// <summary>
+    ///     Appends a middleware delegate that works against any state, defined in-line.
+    /// </summary>
+    public MiddlewareDefinition Use(Func<IMiddlewareContext<object>, MiddlewareDelegate, CancellationToken, Task> middleware)
+    {
+        return Use<object>(middleware);
+    }
+
+    /// <summary>
+    ///     Appends a middleware delegate, defined in-line, that requires the given state (or a capability interface that the
+    ///     composite middleware's state implements).
+    /// </summary>
+    public MiddlewareDefinition Use<TState>(Func<IMiddlewareContext<TState>, MiddlewareDelegate, CancellationToken, Task> middleware) where TState : class
+    {
+        _middleware.Add(CreateDescriptor(middleware));
 
         return this;
     }
@@ -73,7 +101,32 @@ public class MiddlewareDefinition
 
         GuardAgainstAdded(middlewareType);
 
-        _middleware.Insert(index, middlewareType);
+        _middleware.Insert(index, MiddlewareDescriptor.ForType(middlewareType));
+
+        return this;
+    }
+
+    /// <summary>
+    ///     Inserts a middleware delegate that works against any state, defined in-line, immediately before the anchor.
+    /// </summary>
+    public MiddlewareDefinition InsertBefore<TAnchor>(Func<IMiddlewareContext<object>, MiddlewareDelegate, CancellationToken, Task> middleware) where TAnchor : class
+    {
+        return InsertBefore<object>(typeof(TAnchor), middleware);
+    }
+
+    /// <summary>
+    ///     Inserts a middleware delegate, defined in-line, that requires the given state immediately before the anchor.
+    /// </summary>
+    public MiddlewareDefinition InsertBefore<TAnchor, TState>(Func<IMiddlewareContext<TState>, MiddlewareDelegate, CancellationToken, Task> middleware) where TAnchor : class where TState : class
+    {
+        return InsertBefore(typeof(TAnchor), middleware);
+    }
+
+    public MiddlewareDefinition InsertBefore<TState>(Type anchorType, Func<IMiddlewareContext<TState>, MiddlewareDelegate, CancellationToken, Task> middleware) where TState : class
+    {
+        var index = IndexOf(anchorType);
+
+        _middleware.Insert(index, CreateDescriptor(middleware));
 
         return this;
     }
@@ -89,7 +142,32 @@ public class MiddlewareDefinition
 
         GuardAgainstAdded(middlewareType);
 
-        _middleware.Insert(index + 1, middlewareType);
+        _middleware.Insert(index + 1, MiddlewareDescriptor.ForType(middlewareType));
+
+        return this;
+    }
+
+    /// <summary>
+    ///     Inserts a middleware delegate that works against any state, defined in-line, immediately after the anchor.
+    /// </summary>
+    public MiddlewareDefinition InsertAfter<TAnchor>(Func<IMiddlewareContext<object>, MiddlewareDelegate, CancellationToken, Task> middleware) where TAnchor : class
+    {
+        return InsertAfter<object>(typeof(TAnchor), middleware);
+    }
+
+    /// <summary>
+    ///     Inserts a middleware delegate, defined in-line, that requires the given state immediately after the anchor.
+    /// </summary>
+    public MiddlewareDefinition InsertAfter<TAnchor, TState>(Func<IMiddlewareContext<TState>, MiddlewareDelegate, CancellationToken, Task> middleware) where TAnchor : class where TState : class
+    {
+        return InsertAfter(typeof(TAnchor), middleware);
+    }
+
+    public MiddlewareDefinition InsertAfter<TState>(Type anchorType, Func<IMiddlewareContext<TState>, MiddlewareDelegate, CancellationToken, Task> middleware) where TState : class
+    {
+        var index = IndexOf(anchorType);
+
+        _middleware.Insert(index + 1, CreateDescriptor(middleware));
 
         return this;
     }
@@ -105,7 +183,7 @@ public class MiddlewareDefinition
 
         GuardAgainstAdded(replacementType);
 
-        _middleware[index] = replacementType;
+        _middleware[index] = MiddlewareDescriptor.ForType(replacementType);
 
         return this;
     }
@@ -141,9 +219,14 @@ public class MiddlewareDefinition
         }
     }
 
+    private static MiddlewareDescriptor CreateDescriptor<TState>(Func<IMiddlewareContext<TState>, MiddlewareDelegate, CancellationToken, Task> middleware) where TState : class
+    {
+        return MiddlewareDescriptor.ForInstance(new DelegateMiddleware<TState>(Guard.AgainstNull(middleware)));
+    }
+
     private void GuardAgainstAdded(Type middlewareType)
     {
-        if (_middleware.Contains(Guard.AgainstNull(middlewareType)))
+        if (Contains(middlewareType))
         {
             throw new InvalidOperationException(string.Format(Resources.MiddlewareAlreadyAddedException, middlewareType.FullName, MiddlewareName));
         }
@@ -151,7 +234,9 @@ public class MiddlewareDefinition
 
     private int IndexOf(Type middlewareType)
     {
-        var index = _middleware.IndexOf(Guard.AgainstNull(middlewareType));
+        Guard.AgainstNull(middlewareType);
+
+        var index = _middleware.FindIndex(item => item.IsAnchor && item.MiddlewareType == middlewareType);
 
         return index < 0
             ? throw new InvalidOperationException(string.Format(Resources.MiddlewareNotAddedException, middlewareType.FullName, MiddlewareName))

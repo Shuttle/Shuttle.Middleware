@@ -118,12 +118,54 @@ Supported modifications on a `MiddlewareDefinition`:
 | `Replace<TExisting, TReplacement>()` | Puts the replacement in the existing middleware's position. |
 | `Remove<TMiddleware>()` | Removes the middleware. |
 | `Contains<TMiddleware>()` | Checks whether the middleware is part of the definition. |
+| `Use(delegate)` / `Use<TState>(delegate)` | Appends a [delegate middleware](#delegate-middleware). |
+| `InsertBefore<TAnchor>(delegate)` / `InsertBefore<TAnchor, TState>(delegate)` | Inserts a delegate middleware immediately before the anchor. |
+| `InsertAfter<TAnchor>(delegate)` / `InsertAfter<TAnchor, TState>(delegate)` | Inserts a delegate middleware immediately after the anchor. |
 
 Rules:
 
 - A middleware type appears only once per definition. A class that should take part at more than one point is registered under a separate interface for each point.
 - The anchor has to exist. Called directly on a `MiddlewareDefinition`, a missing anchor or a duplicate middleware throws an `InvalidOperationException`; within `AddMiddleware` / `ConfigureMiddleware` the error is recorded and reported by [validation](#validation).
 - `ConfigureMiddleware` is applied using `PostConfigure` of named options. Modifications therefore always run after the base definition, whatever the registration order, so an extension package may be registered before the package that defines the composite middleware. Modifications run in registration order.
+
+## Delegate middleware
+
+As with ASP.NET Core's `app.Use(async (context, next) => ...)`, a middleware can be defined in-line as a delegate, without a class, interface or registration:
+
+```c#
+services.AddMiddleware()
+    .AddMiddlewareFrom(typeof(LaunchMiddleware).Assembly)
+    .AddMiddleware<LaunchMiddleware>(definition => definition
+        .Use(async (context, next, cancellationToken) =>
+        {
+            var stopwatch = Stopwatch.StartNew();
+
+            await next(cancellationToken);
+
+            context.ServiceProvider.GetRequiredService<ILogger<LaunchMiddleware>>().LogInformation("Launch took {Elapsed}.", stopwatch.Elapsed);
+        })
+        .Add<ICheckWeatherMiddleware>()
+        .Add<ILoadFuelMiddleware>()
+        .Use<IVehicleState>(async (context, next, cancellationToken) =>
+        {
+            context.State.TanksPressurized = true;
+
+            await next(cancellationToken);
+        })
+        .Add<IIgniteMiddleware>());
+
+services.ConfigureMiddleware<LaunchMiddleware>(definition => definition
+    .InsertBefore<IIgniteMiddleware>(async (context, next, cancellationToken) => ...)
+    .InsertAfter<ILoadFuelMiddleware, IVehicleState>(async (context, next, cancellationToken) => ...));
+```
+
+- `Use(delegate)` receives an `IMiddlewareContext<object>`, so it works in every composite middleware. `Use<TState>(delegate)` receives the given state, which has to be the composite middleware's state or a type it implements (e.g. a capability interface); this is checked by [validation](#validation).
+- A delegate middleware follows the same rules as any other middleware: it calls `next` (any number of times) or `context.Abort()`, and it raises the [middleware events](#observability), with `DelegateMiddleware<TState>` as the `MiddlewareType`.
+- Services are resolved from `context.ServiceProvider`, the scope of the invocation.
+- A delegate middleware is **not an anchor**: it cannot be referred to by `InsertBefore`, `InsertAfter`, `Replace`, `Remove` or `Contains`, and it may be added any number of times. Functionality that other packages should be able to position themselves around belongs in a middleware type.
+- The same delegate instance is invoked for every invocation, so it should not capture per-invocation data.
+
+`MiddlewareDefinition.Middleware` lists the definition's `MiddlewareDescriptor` entries: a `MiddlewareType` resolved from the service provider (`IsAnchor`), or a middleware `Instance` such as a `DelegateMiddleware<TState>`.
 
 ## Validation
 
@@ -133,7 +175,7 @@ Every middleware definition is validated (`MiddlewareDefinitionValidator`, an `I
 - the type derives from `Middleware<TState>`;
 - the definition contains at least one middleware (a `ConfigureMiddleware` for a composite middleware that was never added is reported here);
 - each middleware implements `IMiddleware<TState>` for the composite middleware's state, directly or through variance;
-- each middleware has been registered (when the container provides `IServiceProviderIsService`, as the default container does).
+- each middleware type has been registered (when the container provides `IServiceProviderIsService`, as the default container does); delegate middleware need no registration.
 
 All the errors of a definition are reported together in one `OptionsValidationException`, whose `OptionsName` is the composite middleware type's full name.
 
@@ -215,6 +257,51 @@ services.ConfigureMiddleware<LaunchMiddleware>(definition => definition.InsertBe
 ```
 
 A middleware may pass a different (e.g. linked) `CancellationToken` to `next`; downstream middleware receive that token. A middleware may also call `next` more than once, e.g. to retry the remainder of the chain.
+
+### AsyncLocal
+
+An `AsyncLocal<T>` value works the same way: set it before `next` and every downstream middleware sees it, also after an `await`. Restore the previous value in a `finally`, so the value does not outlive the middleware even if a downstream middleware fails:
+
+```c#
+public static class CorrelationContext
+{
+    private static readonly AsyncLocal<string?> Value = new();
+
+    public static string? Current
+    {
+        get => Value.Value;
+        set => Value.Value = value;
+    }
+}
+
+public interface ICorrelationMiddleware : IMiddleware<object>;
+
+public class CorrelationMiddleware : ICorrelationMiddleware
+{
+    public async Task InvokeAsync(IMiddlewareContext<object> context, MiddlewareDelegate next, CancellationToken cancellationToken = default)
+    {
+        var previous = CorrelationContext.Current;
+
+        CorrelationContext.Current = Guid.NewGuid().ToString("N");
+
+        try
+        {
+            await next(cancellationToken);
+        }
+        finally
+        {
+            CorrelationContext.Current = previous;
+        }
+    }
+}
+```
+
+The `ExecutionContext` flows *down* the chain only:
+
+- **Downstream changes do not flow back:** a value that a downstream `async` middleware sets is discarded when that middleware returns, so the middleware that called `next` still sees its own value afterwards. Use the context's state or features, not an `AsyncLocal`, to pass something back up the chain.
+- **Nested composite middleware scope their values:** a value set by a middleware *inside* a nested composite middleware is gone by the time the outer chain continues. To make a value visible to a nested composite middleware *and everything after it*, insert the middleware before it in the outer definition.
+
+`AmbientContextMiddleware` and `AmbientProbeMiddleware` in the test project demonstrate both behaviours (see `MiddlewareFixture` and `NestedMiddlewareFixture`).
 
 ## Aborting and failures
 

@@ -7,7 +7,8 @@ namespace Shuttle.Middleware;
 
 /// <summary>
 ///     A composite middleware: invokes the middleware defined for the concrete type (see
-///     `MiddlewareBuilder.AddMiddleware{TMiddleware}(Action{MiddlewareDefinition})`) as a chain in which every middleware
+///     `MiddlewareBuilder.AddMiddleware{TMiddleware}(Action{MiddlewareDefinition})`), resolved from the service provider or
+///     defined in-line as delegates (`MiddlewareDefinition.Use`), as a chain in which every middleware
 ///     wraps the middleware that follow it.  It holds no per-invocation data: every invocation receives its own state and
 ///     context, so an instance may be reused freely.
 /// </summary>
@@ -95,9 +96,9 @@ public class Middleware<TState>(IServiceProvider serviceProvider) : IMiddleware<
     private async Task InvokeDefinitionAsync(IMiddlewareContext<TState> context, MiddlewareOptions options, CancellationToken cancellationToken)
     {
         var compositeType = GetType();
-        var middlewareTypes = ServiceProvider.GetRequiredService<IMiddlewareDefinitionProvider>().GetMiddleware(compositeType);
+        var middleware = ServiceProvider.GetRequiredService<IMiddlewareDefinitionProvider>().GetMiddleware(compositeType);
 
-        await new Invocation(compositeType, middlewareTypes, context, options).InvokeAsync(0, cancellationToken).ConfigureAwait(false);
+        await new Invocation(compositeType, middleware, context, options).InvokeAsync(0, cancellationToken).ConfigureAwait(false);
     }
 
     private MiddlewareOptions GetOptions()
@@ -119,11 +120,11 @@ public class Middleware<TState>(IServiceProvider serviceProvider) : IMiddleware<
         return asyncEvent.Count == 0 ? Task.CompletedTask : asyncEvent.InvokeAsync(eventArgs, cancellationToken);
     }
 
-    private sealed class Invocation(Type compositeType, IReadOnlyList<Type> middlewareTypes, IMiddlewareContext<TState> context, MiddlewareOptions options)
+    private sealed class Invocation(Type compositeType, IReadOnlyList<MiddlewareDescriptor> descriptors, IMiddlewareContext<TState> context, MiddlewareOptions options)
     {
         public Task InvokeAsync(int index, CancellationToken cancellationToken)
         {
-            return context.Aborted || index >= middlewareTypes.Count
+            return context.Aborted || index >= descriptors.Count
                 ? Task.CompletedTask
                 : InvokeMiddlewareAsync(index, cancellationToken);
         }
@@ -132,8 +133,9 @@ public class Middleware<TState>(IServiceProvider serviceProvider) : IMiddleware<
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var middlewareType = middlewareTypes[index];
-            var middleware = (IMiddleware<TState>)(context.ServiceProvider.GetService(middlewareType) ?? throw new InvalidOperationException(string.Format(Resources.MiddlewareNotResolvedException, middlewareType.FullName, compositeType.FullName)));
+            var descriptor = descriptors[index];
+            var middlewareType = descriptor.MiddlewareType;
+            var middleware = (IMiddleware<TState>)(descriptor.Instance ?? context.ServiceProvider.GetService(middlewareType) ?? throw new InvalidOperationException(string.Format(Resources.MiddlewareNotResolvedException, middlewareType.FullName, compositeType.FullName)));
             var eventArgs = new MiddlewareEventArgs(context, middlewareType);
             var nextInvoked = false;
 

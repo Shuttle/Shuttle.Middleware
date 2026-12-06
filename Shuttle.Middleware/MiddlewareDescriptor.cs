@@ -1,0 +1,48 @@
+using Shuttle.Contract;
+
+namespace Shuttle.Middleware;
+
+/// <summary>
+///     An entry in a middleware definition: either a middleware type that is resolved from the service provider on every
+///     invocation (and that is also an anchor), or a middleware instance, such as a delegate middleware added using
+///     `MiddlewareDefinition.Use`, that is invoked as is.
+/// </summary>
+public sealed class MiddlewareDescriptor
+{
+    private MiddlewareDescriptor(Type middlewareType, object? instance)
+    {
+        MiddlewareType = Guard.AgainstNull(middlewareType);
+        Instance = instance;
+    }
+
+    /// <summary>
+    ///     The type of the middleware as it appears in the definition; for an instance, the instance's type.
+    /// </summary>
+    public Type MiddlewareType { get; }
+
+    /// <summary>
+    ///     The middleware instance; `null` when the middleware is resolved from the service provider.
+    /// </summary>
+    public object? Instance { get; }
+
+    /// <summary>
+    ///     Only middleware that are resolved from the service provider are anchors: an instance has no identity that other
+    ///     definition actions can refer to.
+    /// </summary>
+    public bool IsAnchor => Instance == null;
+
+    public static MiddlewareDescriptor ForType(Type middlewareType)
+    {
+        return new(middlewareType, null);
+    }
+
+    public static MiddlewareDescriptor ForInstance(object instance)
+    {
+        return new(Guard.AgainstNull(instance).GetType(), instance);
+    }
+
+    public override string ToString()
+    {
+        return MiddlewareType.FullName ?? MiddlewareType.Name;
+    }
+}

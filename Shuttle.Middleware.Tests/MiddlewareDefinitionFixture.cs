@@ -18,7 +18,7 @@ public class MiddlewareDefinitionFixture
     {
         var definition = GetDefinition().InsertAfter<ILoadFuelMiddleware, IPressurizeTanksMiddleware>();
 
-        Assert.That(definition.Middleware, Is.EqualTo(new[] { typeof(ICheckWeatherMiddleware), typeof(ILoadFuelMiddleware), typeof(IPressurizeTanksMiddleware), typeof(IIgniteMiddleware) }));
+        Assert.That(definition.Middleware.Select(item => item.MiddlewareType), Is.EqualTo(new[] { typeof(ICheckWeatherMiddleware), typeof(ILoadFuelMiddleware), typeof(IPressurizeTanksMiddleware), typeof(IIgniteMiddleware) }));
     }
 
     [Test]
@@ -26,7 +26,7 @@ public class MiddlewareDefinitionFixture
     {
         var definition = GetDefinition().InsertAfter<IIgniteMiddleware, IPressurizeTanksMiddleware>();
 
-        Assert.That(definition.Middleware[^1], Is.EqualTo(typeof(IPressurizeTanksMiddleware)));
+        Assert.That(definition.Middleware[^1].MiddlewareType, Is.EqualTo(typeof(IPressurizeTanksMiddleware)));
     }
 
     [Test]
@@ -34,7 +34,7 @@ public class MiddlewareDefinitionFixture
     {
         var definition = GetDefinition().InsertBefore<ICheckWeatherMiddleware, ITransactionScopeMiddleware>();
 
-        Assert.That(definition.Middleware, Is.EqualTo(new[] { typeof(ITransactionScopeMiddleware), typeof(ICheckWeatherMiddleware), typeof(ILoadFuelMiddleware), typeof(IIgniteMiddleware) }));
+        Assert.That(definition.Middleware.Select(item => item.MiddlewareType), Is.EqualTo(new[] { typeof(ITransactionScopeMiddleware), typeof(ICheckWeatherMiddleware), typeof(ILoadFuelMiddleware), typeof(IIgniteMiddleware) }));
     }
 
     [Test]
@@ -42,7 +42,7 @@ public class MiddlewareDefinitionFixture
     {
         var definition = GetDefinition().Replace<ILoadFuelMiddleware, IPressurizeTanksMiddleware>();
 
-        Assert.That(definition.Middleware, Is.EqualTo(new[] { typeof(ICheckWeatherMiddleware), typeof(IPressurizeTanksMiddleware), typeof(IIgniteMiddleware) }));
+        Assert.That(definition.Middleware.Select(item => item.MiddlewareType), Is.EqualTo(new[] { typeof(ICheckWeatherMiddleware), typeof(IPressurizeTanksMiddleware), typeof(IIgniteMiddleware) }));
     }
 
     [Test]
@@ -50,7 +50,7 @@ public class MiddlewareDefinitionFixture
     {
         var definition = GetDefinition().Remove<ILoadFuelMiddleware>();
 
-        Assert.That(definition.Middleware, Is.EqualTo(new[] { typeof(ICheckWeatherMiddleware), typeof(IIgniteMiddleware) }));
+        Assert.That(definition.Middleware.Select(item => item.MiddlewareType), Is.EqualTo(new[] { typeof(ICheckWeatherMiddleware), typeof(IIgniteMiddleware) }));
         Assert.That(definition.Contains<ILoadFuelMiddleware>(), Is.False);
     }
 

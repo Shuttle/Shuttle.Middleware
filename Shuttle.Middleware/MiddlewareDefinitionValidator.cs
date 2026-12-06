@@ -7,7 +7,7 @@ namespace Shuttle.Middleware;
 /// <summary>
 ///     Validates a middleware definition: the `AddMiddleware` / `ConfigureMiddleware` actions applied without errors, the
 ///     composite middleware derives from `Middleware&lt;TState&gt;`, there is at least one middleware, each middleware accepts the
-///     composite middleware's state, and each middleware has been registered.  All errors of a definition are reported together.
+///     composite middleware's state, and each middleware type has been registered (delegate middleware need no registration).  All errors of a definition are reported together.
 /// </summary>
 /// <remarks>
 ///     Validation runs whenever a definition is first created.  `AddMiddleware` and `ConfigureMiddleware` also register
@@ -46,14 +46,16 @@ public class MiddlewareDefinitionValidator(IServiceProvider serviceProvider) : I
         var middlewareType = stateType == null ? null : MiddlewareGenericType.MakeGenericType(stateType);
         var serviceProviderIsService = serviceProvider.GetService<IServiceProviderIsService>();
 
-        foreach (var type in options.Middleware)
+        foreach (var descriptor in options.Middleware)
         {
+            var type = descriptor.MiddlewareType;
+
             if (middlewareType != null && !middlewareType.IsAssignableFrom(type))
             {
                 failures.Add(string.Format(Resources.MiddlewareTypeException, type.FullName, compositeType.FullName, stateType!.Name));
             }
 
-            if (serviceProviderIsService != null && !serviceProviderIsService.IsService(type))
+            if (descriptor.IsAnchor && serviceProviderIsService != null && !serviceProviderIsService.IsService(type))
             {
                 failures.Add(string.Format(Resources.MiddlewareNotRegisteredException, type.FullName, compositeType.FullName));
             }
