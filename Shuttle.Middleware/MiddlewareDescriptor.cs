@@ -5,7 +5,7 @@ namespace Shuttle.Middleware;
 /// <summary>
 ///     An entry in a middleware definition: either a middleware type that is resolved from the service provider on every
 ///     invocation (and that is also an anchor), or a middleware instance, such as a delegate middleware added using
-///     `MiddlewareDefinition.Use`, that is invoked as is.
+///     `MiddlewareDefinition.Add`, that is invoked as is.
 /// </summary>
 public sealed class MiddlewareDescriptor
 {

@@ -9,8 +9,10 @@ namespace Shuttle.Middleware;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Middleware may also be defined in-line as delegates (`Use`, or `InsertBefore` / `InsertAfter` with a delegate),
-///         in the same way as ASP.NET Core's `app.Use(async (context, next) => ...)`.  A delegate middleware is not an
+///         Middleware may also be defined in-line as delegates (`Add`, `InsertBefore` or `InsertAfter` with a delegate),
+///         in the same way as ASP.NET Core's `app.Use(async (context, next) => ...)`.  The type argument of a delegate
+///         overload is the state that the delegate requires, whereas that of a type overload is the middleware (or anchor)
+///         type.  A delegate middleware is not an
 ///         anchor: it cannot be referred to by other definition actions, and it may be added any number of times.  A
 ///         terminal delegate (`Run`), like ASP.NET Core's `app.Run(async context => ...)`, has no `next` and has to be the
 ///         last middleware of the definition.
@@ -76,16 +78,16 @@ public class MiddlewareDefinition
     /// <summary>
     ///     Appends a middleware delegate that works against any state, defined in-line.
     /// </summary>
-    public MiddlewareDefinition Use(Func<IMiddlewareContext<object>, MiddlewareDelegate, CancellationToken, Task> middleware)
+    public MiddlewareDefinition Add(Func<IMiddlewareContext<object>, MiddlewareDelegate, CancellationToken, Task> middleware)
     {
-        return Use<object>(middleware);
+        return Add<object>(middleware);
     }
 
     /// <summary>
     ///     Appends a middleware delegate, defined in-line, that requires the given state (or a capability interface that the
-    ///     composite middleware's state implements).
+    ///     composite middleware's state implements).  `TState` is the state type, not a middleware type.
     /// </summary>
-    public MiddlewareDefinition Use<TState>(Func<IMiddlewareContext<TState>, MiddlewareDelegate, CancellationToken, Task> middleware) where TState : class
+    public MiddlewareDefinition Add<TState>(Func<IMiddlewareContext<TState>, MiddlewareDelegate, CancellationToken, Task> middleware) where TState : class
     {
         _middleware.Add(CreateDescriptor(middleware));
 
@@ -139,6 +141,7 @@ public class MiddlewareDefinition
 
     /// <summary>
     ///     Inserts a middleware delegate, defined in-line, that requires the given state immediately before the anchor.
+    ///     `TState` is the state type, not a middleware type.
     /// </summary>
     public MiddlewareDefinition InsertBefore<TAnchor, TState>(Func<IMiddlewareContext<TState>, MiddlewareDelegate, CancellationToken, Task> middleware) where TAnchor : class where TState : class
     {
@@ -180,6 +183,7 @@ public class MiddlewareDefinition
 
     /// <summary>
     ///     Inserts a middleware delegate, defined in-line, that requires the given state immediately after the anchor.
+    ///     `TState` is the state type, not a middleware type.
     /// </summary>
     public MiddlewareDefinition InsertAfter<TAnchor, TState>(Func<IMiddlewareContext<TState>, MiddlewareDelegate, CancellationToken, Task> middleware) where TAnchor : class where TState : class
     {

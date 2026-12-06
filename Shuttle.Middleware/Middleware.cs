@@ -8,7 +8,7 @@ namespace Shuttle.Middleware;
 /// <summary>
 ///     A composite middleware: invokes the middleware defined for the concrete type (see
 ///     `MiddlewareBuilder.AddMiddleware{TMiddleware}(Action{MiddlewareDefinition})`), resolved from the service provider or
-///     defined in-line as delegates (`MiddlewareDefinition.Use`), as a chain in which every middleware
+///     defined in-line as delegates (`MiddlewareDefinition.Add`), as a chain in which every middleware
 ///     wraps the middleware that follow it.  It holds no per-invocation data: every invocation receives its own state and
 ///     context, so an instance may be reused freely.
 /// </summary>

@@ -33,7 +33,7 @@ public class DelegateMiddlewareFixture
 
     private static void Add(MiddlewareDefinition definition, string entry)
     {
-        definition.Use(async (context, next, cancellationToken) =>
+        definition.Add(async (context, next, cancellationToken) =>
         {
             context.ServiceProvider.GetRequiredService<ITrace>().Entries.Add(entry);
 
@@ -50,7 +50,7 @@ public class DelegateMiddlewareFixture
 
             definition
                 .Add<ICheckWeatherMiddleware>()
-                .Use<IVehicleState>(async (context, next, cancellationToken) =>
+                .Add<IVehicleState>(async (context, next, cancellationToken) =>
                 {
                     context.ServiceProvider.GetRequiredService<ITrace>().Entries.Add("fuel-delegate");
 
@@ -75,7 +75,7 @@ public class DelegateMiddlewareFixture
     public async Task Should_wrap_downstream_middleware_async()
     {
         await using var serviceProvider = GetServiceProvider(definition => definition
-            .Use(async (context, next, cancellationToken) =>
+            .Add(async (context, next, cancellationToken) =>
             {
                 var trace = context.ServiceProvider.GetRequiredService<ITrace>();
 
@@ -126,7 +126,7 @@ public class DelegateMiddlewareFixture
     {
         await using var serviceProvider = GetServiceProvider(definition => definition
             .Add<ICheckWeatherMiddleware>()
-            .Use((context, _, _) =>
+            .Add((context, _, _) =>
             {
                 context.Abort();
 
@@ -145,7 +145,7 @@ public class DelegateMiddlewareFixture
     public void Should_fail_when_delegate_middleware_neither_calls_next_nor_aborts()
     {
         using var serviceProvider = GetServiceProvider(definition => definition
-            .Use((_, _, _) => Task.CompletedTask)
+            .Add((_, _, _) => Task.CompletedTask)
             .Add<ICheckWeatherMiddleware>());
 
         Assert.ThrowsAsync<InvalidOperationException>(async () => await InvokeAsync(serviceProvider, new()));
@@ -157,7 +157,7 @@ public class DelegateMiddlewareFixture
         var started = new List<Type>();
 
         await using var serviceProvider = GetServiceProvider(definition => definition
-                .Use<IVehicleState>((_, next, cancellationToken) => next(cancellationToken))
+                .Add<IVehicleState>((_, next, cancellationToken) => next(cancellationToken))
                 .Add<ICheckWeatherMiddleware>(),
             configureOptions: options => options.MiddlewareStarting += (args, _) =>
             {
@@ -175,8 +175,8 @@ public class DelegateMiddlewareFixture
     public void Should_not_use_delegate_middleware_as_an_anchor()
     {
         var definition = new MiddlewareDefinition()
-            .Use<IVehicleState>((_, next, cancellationToken) => next(cancellationToken))
-            .Use<IVehicleState>((_, next, cancellationToken) => next(cancellationToken));
+            .Add<IVehicleState>((_, next, cancellationToken) => next(cancellationToken))
+            .Add<IVehicleState>((_, next, cancellationToken) => next(cancellationToken));
 
         Assert.That(definition.Middleware.Count, Is.EqualTo(2));
         Assert.That(definition.Middleware.All(item => !item.IsAnchor), Is.True);
@@ -188,7 +188,7 @@ public class DelegateMiddlewareFixture
     public async Task Should_end_the_chain_with_terminal_delegate_middleware_async()
     {
         await using var serviceProvider = GetServiceProvider(definition => definition
-            .Use(async (context, next, cancellationToken) =>
+            .Add(async (context, next, cancellationToken) =>
             {
                 var trace = context.ServiceProvider.GetRequiredService<ITrace>();
 
@@ -268,7 +268,7 @@ public class DelegateMiddlewareFixture
     {
         using var serviceProvider = GetServiceProvider(definition => definition
             .Add<ICheckWeatherMiddleware>()
-            .Use<Trace>((_, next, cancellationToken) => next(cancellationToken)));
+            .Add<Trace>((_, next, cancellationToken) => next(cancellationToken)));
 
         var exception = Assert.Throws<OptionsValidationException>(() => serviceProvider.GetRequiredService<IStartupValidator>().Validate());
 

@@ -1,7 +1,7 @@
 namespace Shuttle.Middleware;
 
 /// <summary>
-///     A middleware defined in-line, as a delegate, in a middleware definition (see `MiddlewareDefinition.Use`), much like
+///     A middleware defined in-line, as a delegate, in a middleware definition (see `MiddlewareDefinition.Add`), much like
 ///     ASP.NET Core's `app.Use(async (context, next) => ...)`.  It follows the same rules as any other middleware: it has to
 ///     either call `next` or call `context.Abort()`.
 /// </summary>
